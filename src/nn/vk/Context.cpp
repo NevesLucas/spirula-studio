@@ -2,6 +2,7 @@
 
 #include "core/CrashNotes.h"
 #include "core/VulkanDeviceSelection.h"
+#include "core/VulkanSubgroup.h"
 #include "nn/core/Error.h"
 #include "nn/core/Log.h"
 
@@ -613,21 +614,47 @@ void Context::createDevice(const ContextOptions& opts) {
     // the macro, which is behind VK_ENABLE_BETA_EXTENSIONS.
     if (has("VK_KHR_portability_subset"))
         exts.push_back("VK_KHR_portability_subset");
+    const auto subgroup_override = spirula::readSubgroupSizeOverride();
+    if (subgroup_override.present && !subgroup_override.valid)
+        NN_CHECK(false, "SS_VK_SUBGROUP must be a power of two");
     subgroup_size_control_ = has(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
+    bool full_subgroups = false;
+    uint32_t subgroup_min = 0, subgroup_max = 0;
     if (subgroup_size_control_) {
-        exts.push_back(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
+        VkPhysicalDeviceSubgroupSizeControlFeaturesEXT sgc{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES_EXT};
+        VkPhysicalDeviceFeatures2 sf2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        sf2.pNext = &sgc;
+        vkGetPhysicalDeviceFeatures2(physical_, &sf2);
         VkPhysicalDeviceSubgroupSizeControlPropertiesEXT sp{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES_EXT};
         VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
         p2.pNext = &sp;
         vkGetPhysicalDeviceProperties2(physical_, &p2);
+        subgroup_size_control_ = sgc.subgroupSizeControl == VK_TRUE &&
+                                 (sp.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0;
+        full_subgroups = sgc.computeFullSubgroups == VK_TRUE;
+        subgroup_min = sp.minSubgroupSize;
+        subgroup_max = sp.maxSubgroupSize;
+    }
+    if (subgroup_override.present && !subgroup_size_control_)
+        NN_CHECK(false, "SS_VK_SUBGROUP requires subgroup-size control support");
+    if (subgroup_size_control_) {
+        exts.push_back(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
         // Pin the widest size the device offers that our 64-wide-X kernels can
         // still fill; Intel/ANV's varying width is the failure this avoids. On
         // RDNA2, 64 against 32: SAM 2 + GDINO 6% faster, MoGe 1.3% slower.
-        preferred_subgroup_ = std::min<uint32_t>(sp.maxSubgroupSize, 64u);
-        preferred_subgroup_ = std::max<uint32_t>(preferred_subgroup_, sp.minSubgroupSize);
+        preferred_subgroup_ = std::min<uint32_t>(subgroup_max, 64u);
+        preferred_subgroup_ = std::max<uint32_t>(preferred_subgroup_, subgroup_min);
+        if (subgroup_override.present) {
+            if (subgroup_override.width < subgroup_min ||
+                subgroup_override.width > subgroup_max)
+                NN_CHECK(false, "SS_VK_SUBGROUP must be a supported power of two (device range %u..%u)",
+                         subgroup_min, subgroup_max);
+            preferred_subgroup_ = subgroup_override.width;
+        }
         NN_LOG_DEBUG("[vk] subgroup size pinned to %u (range %u..%u)\n",
-                     preferred_subgroup_, sp.minSubgroupSize, sp.maxSubgroupSize);
+                     preferred_subgroup_, subgroup_min, subgroup_max);
     }
 
     // Metal interop (nn/vk/MetalInterop.mm): MoltenVK's MTLBuffer behind each
@@ -978,7 +1005,7 @@ void Context::createDevice(const ContextOptions& opts) {
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES_EXT};
     if (subgroup_size_control_) {
         fsg.subgroupSizeControl = VK_TRUE;
-        fsg.computeFullSubgroups = VK_TRUE;
+        fsg.computeFullSubgroups = full_subgroups ? VK_TRUE : VK_FALSE;
         fsg.pNext = chain;
         chain = &fsg;
     }

@@ -93,9 +93,10 @@ for A/B testing):
   (rasterize_bwd, the single-thread finals) is one half-full wave. Where the
   device offers both 32 and 64 (RDNA), the kernels in `kWave64Entries`
   (VulkanPipelines.cpp) run at 64 and the rest at 32. `SS_VK_SUBGROUP=N`
-  forces one width on every kernel: A/B timing, and on RDNA a stand-in for
-  wave64-only GCN (docs/testing.md). A device whose narrowest compute
-  subgroup is over 64 is refused in `probe_device`.
+  forces one supported width on every kernel in all three Vulkan runtimes:
+  A/B timing, and on RDNA a stand-in for wave64-only GCN (docs/testing.md).
+  The inference and SfM runtimes honor the same variable. A device whose
+  narrowest compute subgroup is over 64 is refused in `probe_device`.
 - Pipeline cache: compute pipelines are created through one `VkPipelineCache`,
   loaded from `vk-pipeline-cache-<vendorID>-<deviceID>.bin` in the app cache
   directory (`app::cache_dir()`) and written back at exit when its serialized

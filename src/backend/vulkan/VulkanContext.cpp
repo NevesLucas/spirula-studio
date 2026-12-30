@@ -18,6 +18,7 @@
 #include "core/GpuStall.h"
 #include "core/VulkanDeviceSelection.h"
 #include "core/VulkanMemoryBudget.h"
+#include "core/VulkanSubgroup.h"
 #ifdef _WIN32
 #include "core/HostMemory.h"
 #endif
@@ -594,16 +595,32 @@ void Context::init() {
         _caps.memory_budget = true;
     }
 
+    const auto subgroup_override = spirula::readSubgroupSizeOverride();
+    if (subgroup_override.present && !subgroup_override.valid) {
+        set_error("SS_VK_SUBGROUP must be a power of two", VK_ERROR_FEATURE_NOT_PRESENT);
+        return;
+    }
+    if (subgroup_override.present && !probe.subgroup_control) {
+        set_error("SS_VK_SUBGROUP requires VK_EXT_subgroup_size_control",
+                  VK_ERROR_FEATURE_NOT_PRESENT);
+        return;
+    }
     VkPhysicalDeviceSubgroupSizeControlFeaturesEXT fsgc{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES_EXT};
     if (probe.subgroup_control) {
         _caps.subgroup_min = probe.min_subgroup;
         _caps.subgroup_max = probe.max_subgroup;
-        if (const char* env = spirula::env("VK_SUBGROUP"); env && env[0]) {
-            const uint32_t w = (uint32_t)std::strtoul(env, nullptr, 10);
-            if (w && !(w & (w - 1)))  // a power of two
-                _caps.subgroup_force =
-                    std::min(std::max(w, _caps.subgroup_min), _caps.subgroup_max);
+        if (subgroup_override.present) {
+            if (subgroup_override.width < _caps.subgroup_min ||
+                subgroup_override.width > _caps.subgroup_max) {
+                const std::string message =
+                    "SS_VK_SUBGROUP must be a supported power of two (device range " +
+                    std::to_string(_caps.subgroup_min) + ".." +
+                    std::to_string(_caps.subgroup_max) + ")";
+                set_error(message.c_str(), VK_ERROR_FEATURE_NOT_PRESENT);
+                return;
+            }
+            _caps.subgroup_force = subgroup_override.width;
         }
         extensions.push_back(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
         fsgc.subgroupSizeControl = VK_TRUE;

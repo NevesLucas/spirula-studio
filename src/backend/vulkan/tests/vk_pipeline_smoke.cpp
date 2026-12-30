@@ -125,6 +125,23 @@ int main() {
     check_dispatch_ranges("test_kernels.dispatch_grid");
     check_dispatch_ranges("test_kernels.dispatch_group_only");
 
+    const auto& subgroup_caps = vk::Context::get().caps();
+    if (subgroup_caps.subgroup_force) {
+        void* subgroup_out = device_malloc(sizeof(uint32_t));
+        CHECK(subgroup_out != nullptr);
+        if (subgroup_out) {
+            IotaParams params{reinterpret_cast<uint64_t>(subgroup_out), 1, 0};
+            CHECK(vk::dispatch(kDefaultStream, "test_kernels.subgroup_size", {},
+                               1, 1, 1, &params, sizeof(params)));
+            uint32_t width = 0;
+            memcpy_sync(&width, subgroup_out, sizeof(width), MemcpyKind::DeviceToHost);
+            std::printf("requested subgroup %u, observed %u\n",
+                        subgroup_caps.subgroup_force, width);
+            CHECK(width == subgroup_caps.subgroup_force);
+            device_free(subgroup_out);
+        }
+    }
+
     const uint32_t N = 1 << 20;
     void* dev_x = device_malloc(N * sizeof(float));
     void* dev_y = device_malloc(N * sizeof(float));

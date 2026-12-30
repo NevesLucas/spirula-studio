@@ -31,6 +31,13 @@ struct IotaParams {
 
 [shader("compute")]
 [numthreads(256, 1, 1)]
+void subgroup_size(uint3 tid: SV_DispatchThreadID, uniform IotaParams p) {
+    const uint width = WaveGetLaneCount();
+    if (tid.x == 0) p.out[0] = width;
+}
+
+[shader("compute")]
+[numthreads(256, 1, 1)]
 void iota_u32(uint3 tid: SV_DispatchThreadID, uniform IotaParams p) {
     uint i = tid.x;
     if (i >= p.n) return;

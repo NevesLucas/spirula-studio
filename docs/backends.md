@@ -63,7 +63,8 @@ Baseline is Vulkan 1.2 core with `bufferDeviceAddress` + `timelineSemaphore`,
 and compute subgroups of 64 lanes or fewer. `VK_EXT_subgroup_size_control`
 pins Intel's variable width, and on RDNA picks wave32 or wave64 per kernel
 (`kWave64Entries`, src/backend/vulkan/VulkanPipelines.cpp);
-`SS_VK_SUBGROUP=N` forces one width everywhere. `SS_VK_NATIVE_ATOMICS=0`,
+`SS_VK_SUBGROUP=N` forces one supported width everywhere in the training,
+inference, and SfM Vulkan runtimes. `SS_VK_NATIVE_ATOMICS=0`,
 `SS_VK_NATIVE_INT64=0`, `SS_VK_NATIVE_INT8=0` force the fallback blobs
 for A/B testing (`SS_VK_NATIVE_ATOMICS=1` forces native where a few entries
 would choose CAS, see Performance notes), and

@@ -23,6 +23,7 @@
 #include "core/SourcePath.h"
 #include "core/VulkanDeviceSelection.h"
 #include "core/VulkanMemoryBudget.h"
+#include "core/VulkanSubgroup.h"
 
 #include "sfm/core/Log.h"
 #include "i18n/catalog/Sfm.h"
@@ -482,6 +483,9 @@ public:
             exts.push_back(VK_KHR_SHADER_INTEGER_DOT_PRODUCT_EXTENSION_NAME);
         }
 
+        const auto subgroup_override = spirula::readSubgroupSizeOverride();
+        if (subgroup_override.present && !subgroup_override.valid)
+            throw std::runtime_error("SS_VK_SUBGROUP must be a power of two");
         // Only where the range holds both 32 and 64 (RDNA): Intel's compiler
         // picks its own width per kernel, and pinning it would overrule that.
         VkPhysicalDeviceSubgroupSizeControlFeaturesEXT fSgc{
@@ -495,9 +499,22 @@ public:
             VkPhysicalDeviceProperties2 sp2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
             sp2.pNext = &sp;
             vkGetPhysicalDeviceProperties2(phys_, &sp2);
-            pinWidths_ = fSgc.subgroupSizeControl &&
-                         (sp.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT) &&
-                         sp.minSubgroupSize <= 32 && sp.maxSubgroupSize >= 64;
+            const bool control = fSgc.subgroupSizeControl &&
+                                 (sp.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT);
+            pinWidths_ = control && sp.minSubgroupSize <= 32 && sp.maxSubgroupSize >= 64;
+            if (subgroup_override.present) {
+                if (!control || subgroup_override.width < sp.minSubgroupSize ||
+                    subgroup_override.width > sp.maxSubgroupSize)
+                    throw std::runtime_error(
+                        "SS_VK_SUBGROUP must be a supported power of two (device range " +
+                        std::to_string(sp.minSubgroupSize) + ".." +
+                        std::to_string(sp.maxSubgroupSize) + ")");
+                subgroup_force_ = subgroup_override.width;
+                pinWidths_ = true;
+            }
+        } else if (subgroup_override.present) {
+            throw std::runtime_error(
+                "SS_VK_SUBGROUP requires VK_EXT_subgroup_size_control");
         }
         if (pinWidths_) {
             fSgc = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES_EXT};
@@ -803,7 +820,9 @@ public:
             cpi.stage.pSpecializationInfo = spec_.empty() ? nullptr : &specInfo;
             VkPipelineShaderStageRequiredSubgroupSizeCreateInfoEXT rss{
                 VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO_EXT};
-            if (pinWidths_) rss.requiredSubgroupSize = rdnaSubgroupWidth(e);
+            if (pinWidths_)
+                rss.requiredSubgroupSize = subgroup_force_ ? subgroup_force_
+                                                            : rdnaSubgroupWidth(e);
             if (rss.requiredSubgroupSize) cpi.stage.pNext = &rss;
             cpi.layout = pipeLayout_;
             VkPipeline p;
@@ -1166,6 +1185,7 @@ private:
     VkPhysicalDevice phys_ = VK_NULL_HANDLE;
     VkDeviceCaps caps_{};
     bool pinWidths_ = false;  // rdnaSubgroupWidth() applies
+    uint32_t subgroup_force_ = 0;  // SS_VK_SUBGROUP overrides the table
     std::string selector_;   // canonical uuid:<hex> of phys_, empty before init
     std::string deviceName_;
     uint8_t deviceUUID_[VK_UUID_SIZE] = {};

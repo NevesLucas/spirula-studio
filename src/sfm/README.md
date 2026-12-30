@@ -197,7 +197,9 @@ RDNA), `rdnaSubgroupWidth` in `vk/VkContext.h` pins the kernels whose widths
 measured apart: blur, orientation and descriptor at 32 and the rest of SIFT
 and the matcher at 64 took extraction 7.9% under RADV's all-64 (150
 1080x1440 frames on a Ryzen 7000 iGPU, features bit-identical). Bundle
-adjustment measured within 1% either way and is left to the driver.
+adjustment measured within 1% either way and is left to the driver. Set
+`SS_VK_SUBGROUP=32` or `64` to override the table on every pipeline; unsupported
+values are rejected.
 
 ## Layout
 

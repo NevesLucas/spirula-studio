@@ -227,6 +227,7 @@
   X("test_kernels.dispatch_group_only",              Other,       Fixed) \
   X("test_kernels.iota_u32",                         Other,       Fixed) \
   X("test_kernels.saxpy",                            Other,       Fixed) \
+  X("test_kernels.subgroup_size",                    Other,       Fixed) \
   X("visualizer.vis_blit",                           Viewer,      Pixels) \
   X("visualizer.vis_compute_aabb",                   Viewer,      Splats) \
   X("visualizer.vis_fill_frustum",                   Viewer,      Fixed) \
