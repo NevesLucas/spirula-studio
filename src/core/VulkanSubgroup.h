@@ -15,6 +15,13 @@ struct SubgroupSizeOverride {
     uint32_t width = 0;
 };
 
+// Return 32 when it is supported; zero leaves the runtime's previous default
+// unchanged. This avoids inventing a new width on other devices.
+inline uint32_t defaultSubgroupSize(uint32_t min, uint32_t max) {
+    if (!min || !max) return 0;
+    return min <= 32 && max >= 32 ? 32 : 0;
+}
+
 // SS_VK_SUBGROUP is a power-of-two subgroup width. Invalid values are reported
 // by the caller rather than silently clamped to a different width.
 inline SubgroupSizeOverride readSubgroupSizeOverride() {

@@ -61,9 +61,8 @@ several SPIR-V blobs and the pipeline layer picks a compatible blob at pipeline 
 
 Baseline is Vulkan 1.2 core with `bufferDeviceAddress` + `timelineSemaphore`,
 and compute subgroups of 64 lanes or fewer. `VK_EXT_subgroup_size_control`
-pins Intel's variable width, and on RDNA picks wave32 or wave64 per kernel
-(`kWave64Entries`, src/backend/vulkan/VulkanPipelines.cpp);
-`SS_VK_SUBGROUP=N` forces one supported width everywhere in the training,
+pins Intel's variable width. Wave32 is the default where the device supports
+it; `SS_VK_SUBGROUP=N` forces one supported width everywhere in the training,
 inference, and SfM Vulkan runtimes. `SS_VK_NATIVE_ATOMICS=0`,
 `SS_VK_NATIVE_INT64=0`, `SS_VK_NATIVE_INT8=0` force the fallback blobs
 for A/B testing (`SS_VK_NATIVE_ATOMICS=1` forces native where a few entries

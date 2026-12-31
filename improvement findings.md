@@ -82,31 +82,23 @@ Vulkan does not require a slangc wave-size compilation flag. The mechanism is
 at pipeline creation. Setting the required size to 32 requests wave32 where the
 driver supports the requested width.
 
-All three Vulkan runtimes now honor `SS_VK_SUBGROUP` through the shared parser
-in `src/core/VulkanSubgroup.h`. The training backend applies it through
-`subgroup_force`; inference applies it to `preferredSubgroupSize`; SfM applies
-it to every pipeline instead of its per-entry table. Without an override, the
-training backend still deliberately chooses wave64 for `kWave64Entries` and wave32
-for the others, inference still chooses its widest supported size capped at 64,
-and SfM still uses its tuned per-entry table.
+All three Vulkan runtimes honor `SS_VK_SUBGROUP` through the shared parser in
+`src/core/VulkanSubgroup.h`. Without an override, they prefer wave32 when the
+device supports it. The training backend retains its previous per-kernel wave64
+fallback, inference retains its previous widest-size fallback, and SfM retains
+its previous per-entry table when wave32 is unavailable. Explicit overrides still
+take precedence.
 
-Invalid, malformed, overflowing, or unsupported values now produce an error
-instead of being silently clamped. A device without `VK_EXT_subgroup_size_control`
-cannot be forced to a different width. The inference runtime also enables the
-required subgroup-size-control features when they are available, and the SfM
-runtime accepts a requested width that matches a device's single supported width.
-Required subgroup sizes and full-subgroup pipeline support are probed separately.
-
-The training pipeline's subgroup selection is keyed by the full entry name, so
-its wave64 list matches the names emitted by `spirv_tool`. A global wave32 policy
-should still account for kernels that intentionally use wave64 and for
-`REQUIRE_FULL_SUBGROUPS`; workgroup X dimensions must be multiples of the pinned
-width where that flag is used.
+Invalid, malformed, overflowing, or unsupported values produce an error instead
+of being silently clamped. Devices without `VK_EXT_subgroup_size_control` retain
+their driver-selected behavior. Required subgroup sizes and full-subgroup
+pipeline support remain separate capabilities; workgroup X dimensions must be
+multiples of the pinned width where `REQUIRE_FULL_SUBGROUPS` is used.
 
 Validation performed on the local RADV device:
 
-- `vk_pipeline_smoke` reports `requested subgroup 32, observed 32` with
-  `SS_VK_SUBGROUP=32` and `requested subgroup 64, observed 64` with 64.
+- `vk_pipeline_smoke` reports `requested subgroup 32, observed 32` with no
+  override, and `requested subgroup 64, observed 64` with `SS_VK_SUBGROUP=64`.
 - `vulkan_subgroup_test` passes for unset, valid, malformed, and overflowing values.
 - `sfm_sift_test` passes at wave32.
 - The Vulkan build succeeds.

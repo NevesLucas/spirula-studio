@@ -5,6 +5,7 @@
 #include "backend/api/BackendRuntime.h"
 #include "backend/vulkan/VulkanPipelines.h"
 #include "core/SourcePath.h"
+#include "core/VulkanSubgroup.h"
 
 #include <cstdio>
 #include <cstring>
@@ -126,7 +127,11 @@ int main() {
     check_dispatch_ranges("test_kernels.dispatch_group_only");
 
     const auto& subgroup_caps = vk::Context::get().caps();
-    if (subgroup_caps.subgroup_force) {
+    const uint32_t requested = subgroup_caps.subgroup_force
+        ? subgroup_caps.subgroup_force
+        : spirula::defaultSubgroupSize(subgroup_caps.subgroup_min,
+                                       subgroup_caps.subgroup_max);
+    if (requested) {
         void* subgroup_out = device_malloc(sizeof(uint32_t));
         CHECK(subgroup_out != nullptr);
         if (subgroup_out) {
@@ -135,9 +140,8 @@ int main() {
                                1, 1, 1, &params, sizeof(params)));
             uint32_t width = 0;
             memcpy_sync(&width, subgroup_out, sizeof(width), MemcpyKind::DeviceToHost);
-            std::printf("requested subgroup %u, observed %u\n",
-                        subgroup_caps.subgroup_force, width);
-            CHECK(width == subgroup_caps.subgroup_force);
+            std::printf("requested subgroup %u, observed %u\n", requested, width);
+            CHECK(width == requested);
             device_free(subgroup_out);
         }
     }

@@ -27,7 +27,7 @@ reproduced.
 
 Vulkan 1.2 core with features: `bufferDeviceAddress`, `timelineSemaphore`
 (both core-1.2 features; MoltenVK exposes both on Apple silicon), and compute
-subgroups of at most 64 lanes, pinned per kernel where the device allows (below). Optional,
+subgroups of at most 64 lanes, pinned where the device allows (below). Optional,
 probed per device and reflected as pipeline variants where needed
 (spirv_tool compiles every subset of an entry's applicable variants, so
 any capability combination finds an exact blob; SS_VK_NATIVE_ATOMICS=0 /
@@ -90,9 +90,8 @@ for A/B testing):
 - Subgroup size: 8 to 64 lanes, never assumed. Kernels use `WaveActive*` /
   `WavePrefixSum`, uint4 ballots and per-wave partials counted with
   `WaveGetLaneCount()`; a 32-thread workgroup on a 64-wide wave
-  (rasterize_bwd, the single-thread finals) is one half-full wave. Where the
-  device offers both 32 and 64 (RDNA), the kernels in `kWave64Entries`
-  (VulkanPipelines.cpp) run at 64 and the rest at 32. `SS_VK_SUBGROUP=N`
+  (rasterize_bwd, the single-thread finals) is one half-full wave. Wave32 is
+  the default where required subgroup sizes are supported. `SS_VK_SUBGROUP=N`
   forces one supported width on every kernel in all three Vulkan runtimes:
   A/B timing, and on RDNA a stand-in for wave64-only GCN (docs/testing.md).
   The inference and SfM runtimes honor the same variable. A device whose

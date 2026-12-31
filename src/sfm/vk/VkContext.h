@@ -501,7 +501,12 @@ public:
             vkGetPhysicalDeviceProperties2(phys_, &sp2);
             const bool control = fSgc.subgroupSizeControl &&
                                  (sp.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT);
-            pinWidths_ = control && sp.minSubgroupSize <= 32 && sp.maxSubgroupSize >= 64;
+            minSubgroupSize_ = sp.minSubgroupSize;
+            maxSubgroupSize_ = sp.maxSubgroupSize;
+            defaultSubgroupSize_ = spirula::defaultSubgroupSize(minSubgroupSize_,
+                                                                 maxSubgroupSize_);
+            pinWidths_ = control && (defaultSubgroupSize_ != 0 || subgroup_override.present ||
+                                     (minSubgroupSize_ <= 32 && maxSubgroupSize_ >= 64));
             if (subgroup_override.present) {
                 if (!control || subgroup_override.width < sp.minSubgroupSize ||
                     subgroup_override.width > sp.maxSubgroupSize)
@@ -820,10 +825,13 @@ public:
             cpi.stage.pSpecializationInfo = spec_.empty() ? nullptr : &specInfo;
             VkPipelineShaderStageRequiredSubgroupSizeCreateInfoEXT rss{
                 VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO_EXT};
-            if (pinWidths_)
-                rss.requiredSubgroupSize = subgroup_force_ ? subgroup_force_
-                                                            : rdnaSubgroupWidth(e);
-            if (rss.requiredSubgroupSize) cpi.stage.pNext = &rss;
+            if (pinWidths_) {
+                uint32_t width = subgroup_force_ ? subgroup_force_ : defaultSubgroupSize_;
+                if (!width) width = rdnaSubgroupWidth(e);
+                if (width >= minSubgroupSize_ && width <= maxSubgroupSize_)
+                    rss.requiredSubgroupSize = width;
+                if (rss.requiredSubgroupSize) cpi.stage.pNext = &rss;
+            }
             cpi.layout = pipeLayout_;
             VkPipeline p;
             VK_CHECK(vkCreateComputePipelines(device_, VK_NULL_HANDLE, 1, &cpi, nullptr, &p));
@@ -1184,8 +1192,10 @@ private:
     VkInstance instance_ = VK_NULL_HANDLE;
     VkPhysicalDevice phys_ = VK_NULL_HANDLE;
     VkDeviceCaps caps_{};
-    bool pinWidths_ = false;  // rdnaSubgroupWidth() applies
-    uint32_t subgroup_force_ = 0;  // SS_VK_SUBGROUP overrides the table
+    bool pinWidths_ = false;
+    uint32_t minSubgroupSize_ = 0, maxSubgroupSize_ = 0;
+    uint32_t defaultSubgroupSize_ = 0;
+    uint32_t subgroup_force_ = 0;  // SS_VK_SUBGROUP overrides the default
     std::string selector_;   // canonical uuid:<hex> of phys_, empty before init
     std::string deviceName_;
     uint8_t deviceUUID_[VK_UUID_SIZE] = {};

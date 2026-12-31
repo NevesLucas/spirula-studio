@@ -31,6 +31,13 @@ void expect(const char* value, bool present, bool valid, uint32_t width) {
 }  // namespace
 
 int main() {
+    check(spirula::defaultSubgroupSize(32, 64) == 32, "default prefers 32");
+    check(spirula::defaultSubgroupSize(64, 64) == 0, "default preserves wave64 fallback");
+    check(spirula::defaultSubgroupSize(8, 16) == 0, "default preserves narrow fallback");
+    check(spirula::defaultSubgroupSize(48, 64) == 0, "default skips unsupported 32");
+    check(spirula::defaultSubgroupSize(24, 48) == 32, "default prefers 32 in a wide range");
+    check(spirula::defaultSubgroupSize(40, 48) == 0, "default avoids invalid widths");
+    check(spirula::defaultSubgroupSize(0, 0) == 0, "default without control is unpinned");
     expect(nullptr, false, false, 0);
     expect("32", true, true, 32);
     expect("64", true, true, 64);

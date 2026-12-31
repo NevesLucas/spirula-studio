@@ -641,11 +641,13 @@ void Context::createDevice(const ContextOptions& opts) {
         NN_CHECK(false, "SS_VK_SUBGROUP requires subgroup-size control support");
     if (subgroup_size_control_) {
         exts.push_back(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
-        // Pin the widest size the device offers that our 64-wide-X kernels can
-        // still fill; Intel/ANV's varying width is the failure this avoids. On
-        // RDNA2, 64 against 32: SAM 2 + GDINO 6% faster, MoGe 1.3% slower.
+        // Keep the previous widest-size fallback when wave32 is unavailable.
         preferred_subgroup_ = std::min<uint32_t>(subgroup_max, 64u);
         preferred_subgroup_ = std::max<uint32_t>(preferred_subgroup_, subgroup_min);
+        if (!subgroup_override.present) {
+            const uint32_t preferred = spirula::defaultSubgroupSize(subgroup_min, subgroup_max);
+            if (preferred) preferred_subgroup_ = preferred;
+        }
         if (subgroup_override.present) {
             if (subgroup_override.width < subgroup_min ||
                 subgroup_override.width > subgroup_max)

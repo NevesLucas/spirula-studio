@@ -15,6 +15,7 @@
 #include "core/AtomicFile.h"
 #include "core/Env.h"
 #include "core/FileLock.h"
+#include "core/VulkanSubgroup.h"
 
 namespace backend {
 namespace vk {
@@ -251,10 +252,13 @@ uint32_t subgroup_width(const std::string& entry) {
     if (!caps.subgroup_max) return 0;
     uint32_t want = caps.subgroup_force;
     if (!want) {
-        want = std::min(caps.subgroup_size, 32u);
-        if (caps.subgroup_max >= 64)
-            for (const char* e : kWave64Entries)
-                if (entry == e) want = 64;
+        want = spirula::defaultSubgroupSize(caps.subgroup_min, caps.subgroup_max);
+        if (!want) {
+            want = std::min(caps.subgroup_size, 32u);
+            if (caps.subgroup_max >= 64)
+                for (const char* e : kWave64Entries)
+                    if (entry == e) want = 64;
+        }
     }
     return std::min(std::max(want, caps.subgroup_min), caps.subgroup_max);
 }

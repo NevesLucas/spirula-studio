@@ -15,7 +15,7 @@ Runtime knobs: `SS_NN_LOG=0..3`, `SS_VK_DEVICE=<index|name|auto|uuid:hex>`,
 `SS_PROFILE=1`, `SS_VK_VALIDATION=1`, `SS_NN_DEBUG_SYNC=1`, `SS_NN_COOPMAT=0`,
 `SS_NN_COOPMAT2=0`, `SS_NN_GEMM_FAST=0`, `SS_NN_FP16=0`, `SS_SUBMIT_BUDGET_MS`, `SS_VK_SUBMIT_LOG` (docs/notes/gpu-submit-budget.md),
 `SS_NN_METAL=0|1` (macOS, below), `SS_VK_SUBGROUP=N` (force a supported
-subgroup width; inference otherwise uses the widest supported size, capped at 64).
+subgroup width; inference otherwise prefers 32 lanes when supported).
 
 Host loops in `core/Parallel.h` accept a process-local thread cap through
 `nn::set_parallel_threads(unsigned)`, including the calling thread.
