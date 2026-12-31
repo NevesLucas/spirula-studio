@@ -408,11 +408,18 @@ if(WIN32)
                                 ${SS_SRC}/app/utf8.manifest)
 endif()
 
+# A version change recompiles only this source, shared by all consumers.
+add_library(ss_version STATIC ${SS_SRC}/app/Version.cpp)
+set_property(SOURCE ${SS_SRC}/app/Version.cpp PROPERTY
+    COMPILE_DEFINITIONS "SS_VERSION=\"${SS_VERSION}\"")
+target_include_directories(ss_version PRIVATE ${SS_SRC})
+target_compile_options(ss_version PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${SPLAT_CXX_FLAGS}>)
+set_property(TARGET ss_version PROPERTY CXX_STANDARD 17)
+
 add_executable(spirula ${SS_SRC}/app/Main.cpp ${SS_TOOL_SOURCES})
 ss_configure_app(spirula)
-target_link_libraries(spirula PRIVATE ${SS_TOOL_LIBS})
-target_compile_definitions(spirula PRIVATE
-    ${SS_TOOL_DEFS} SS_VERSION="${SS_VERSION}" ${SS_I18N_DEFS})
+target_link_libraries(spirula PRIVATE ${SS_TOOL_LIBS} ss_version)
+target_compile_definitions(spirula PRIVATE ${SS_TOOL_DEFS} ${SS_I18N_DEFS})
 if(WIN32)
     target_link_libraries(spirula PRIVATE ws2_32)
 endif()
@@ -444,9 +451,8 @@ if(SS_SEPARATE_TOOLS)
                        ${SS_SRC}/app/CrashLog.cpp ${SS_SRC}/app/VulkanLayers.cpp
                        ${SS_SRC}/app/OwnWeights.cpp ${sources})
         target_include_directories(${name} PRIVATE ${SS_SRC} ${CMAKE_BINARY_DIR})
-        target_link_libraries(${name} PRIVATE ${libs} ss_i18n ss_license ${CMAKE_DL_LIBS})
-        target_compile_definitions(${name} PRIVATE
-            ${defs} SS_VERSION="${SS_VERSION}" ${SS_I18N_DEFS})
+        target_link_libraries(${name} PRIVATE ${libs} ss_i18n ss_license ss_version ${CMAKE_DL_LIBS})
+        target_compile_definitions(${name} PRIVATE ${defs} ${SS_I18N_DEFS})
         target_compile_options(${name} PRIVATE
             $<$<COMPILE_LANGUAGE:CXX>:${SPLAT_CXX_FLAGS}>)
         set_property(TARGET ${name} PROPERTY CXX_STANDARD 17)
@@ -648,7 +654,7 @@ if(NOT WIN32)
         ${SS_SRC}/app/tests/crash_log_test.cpp
         ${SS_SRC}/app/CrashLog.cpp)
     target_include_directories(crash_log_test PRIVATE ${SS_SRC} ${CMAKE_BINARY_DIR})
-    target_link_libraries(crash_log_test PRIVATE ss_i18n Threads::Threads ${CMAKE_DL_LIBS})
+    target_link_libraries(crash_log_test PRIVATE ss_i18n ss_version Threads::Threads ${CMAKE_DL_LIBS})
     target_compile_definitions(crash_log_test PRIVATE ${SS_I18N_DEFS})
     target_compile_options(crash_log_test PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:${SPLAT_CXX_FLAGS}>)
@@ -856,7 +862,6 @@ if(SS_BUILD_GUI)
         # The option table as the dataset panel reads it, against the real one.
         add_executable(sfm_options_test
             ${SS_SRC}/app/gui/tests/sfm_options_test.cpp
-            ${SS_SRC}/app/gui/SfmInProcess.cpp
             ${SS_SRC}/app/gui/SfmOptions.cpp)
         ss_configure_app(sfm_options_test)
         target_link_libraries(sfm_options_test PRIVATE ss_sfm)
@@ -1155,6 +1160,16 @@ if(SS_BUILD_SAM)
     target_compile_options(licenses_cli_test PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:${SPLAT_CXX_FLAGS}>)
 endif()
+
+# Unknown commands and options through the real binary, in every build.
+add_executable(cli_arguments_test ${SS_SRC}/app/tests/cli_arguments_test.cpp)
+add_dependencies(cli_arguments_test spirula)
+target_compile_definitions(cli_arguments_test PRIVATE
+    SS_SPIRULA_EXE="$<TARGET_FILE:spirula>"
+    SS_EXPECT_GUI=$<BOOL:${SS_BUILD_GUI}>)
+set_property(TARGET cli_arguments_test PROPERTY CXX_STANDARD 17)
+target_compile_options(cli_arguments_test PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${SPLAT_CXX_FLAGS}>)
+add_test(NAME cli_arguments_test COMMAND cli_arguments_test)
 
 # ---------------------------------------------------------------------------
 # One copy of each source per executable: a file also archived in a static

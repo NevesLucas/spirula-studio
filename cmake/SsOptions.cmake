@@ -69,7 +69,7 @@ add_compile_definitions(SS_SOURCE_ROOT="${SS_ROOT}")
 
 # The version the apps report with --version. Declared here and nowhere else;
 # it used to be read out of pyproject.toml, back when there was a package.
-set(SS_VERSION "2026.12.15")
+set(SS_VERSION "2026.12.30")
 
 # The commit goes in it too, so a crash report names an exact tree without
 # anyone having to bump a string by hand. Read at configure time, which is
@@ -159,6 +159,14 @@ if(APPLE AND NOT SS_MACOS_VULKAN STREQUAL "static"
          AND NOT SS_MACOS_VULKAN STREQUAL "loader")
     message(FATAL_ERROR
         "SS_MACOS_VULKAN must be 'static' or 'loader', got '${SS_MACOS_VULKAN}'")
+endif()
+
+# MoltenVK re-reads a buffer after the shader has written it unless the load is
+# marked (src/backend/vulkan/README.md, "MoltenVK"). ON elsewhere is for testing.
+if(APPLE)
+    option(SS_SPIRV_PIN_LOADS "Mark SPIR-V loads that are used after a write" ON)
+else()
+    option(SS_SPIRV_PIN_LOADS "Mark SPIR-V loads that are used after a write" OFF)
 endif()
 
 # ---------------------------------------------------------------------------
